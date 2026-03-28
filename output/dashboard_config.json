@@ -1,0 +1,35 @@
+{
+  "metadata": {
+    "simulations": 25000,
+    "durations": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      15,
+      18,
+      21,
+      24
+    ],
+    "risk_zones": [
+      "Extreme",
+      "High",
+      "Low",
+      "Medium"
+    ]
+  },
+  "panels": {
+    "p_raw": "raw_simulations.csv",
+    "p_quantiles": "quantiles.csv",
+    "p_risk_matrix": "risk_matrix.csv",
+    "p_correlations": "correlations.csv"
+  }
+}
