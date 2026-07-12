@@ -1,0 +1,1240 @@
+<!--
+  Australia Policy Control Room
+  Single self-contained HTML dashboard. Embedded CSS + JS. No backend, no localStorage.
+  Live data adapters (World Bank live cross-origin; ABS / RBA attempted then labeled fallback).
+  Simplified macro model: IS/output gap, Okun, expectations-augmented Phillips curve,
+  Taylor rule with smoothing, fiscal/debt accumulation, slow structural block, shocks & IRFs.
+  This is an educational systems model, NOT a forecasting engine.
+-->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Australia Policy Control Room</title>
+<style>
+:root{
+  --bg:#eef0f3; --surface:#ffffff; --surface-2:#f6f7f9; --surface-3:#eceef1;
+  --ink:#12161c; --ink-2:#3c4756; --ink-3:#6b7686; --line:#d9dee5; --line-2:#c4ccd6;
+  --accent:#0b6a5b; --accent-soft:#0b6a5b1a; --accent-ink:#0b6a5b;
+  --pos:#1f7a4d; --neg:#b23a35; --warn:#b8860b; --neutral:#5b6472;
+  --c1:#0b6a5b; --c2:#2f6db3; --c3:#b8860b; --c4:#8a4fbf; --c5:#b23a35; --c6:#5b6472;
+  --radius:8px; --mono:"SFMono-Regular",ui-monospace,"Menlo","Consolas",monospace;
+  --sans:"Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  --shadow:0 1px 2px rgba(16,22,30,.06),0 2px 8px rgba(16,22,30,.04);
+}
+:root[data-theme="dark"]{
+  --bg:#0c0f14; --surface:#141922; --surface-2:#1a2029; --surface-3:#212936;
+  --ink:#e7ecf3; --ink-2:#b3bdcb; --ink-3:#7c8798; --line:#242c38; --line-2:#313b4a;
+  --accent:#3bbfa6; --accent-soft:#3bbfa622; --accent-ink:#4fd3ba;
+  --pos:#48c98a; --neg:#e0736c; --warn:#e0b34a; --neutral:#8b97a8;
+  --c1:#3bbfa6; --c2:#5b9be0; --c3:#e0b34a; --c4:#b184e0; --c5:#e0736c; --c6:#8b97a8;
+  --shadow:0 1px 2px rgba(0,0,0,.4),0 4px 16px rgba(0,0,0,.3);
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{
+  background:var(--bg); color:var(--ink); font-family:var(--sans);
+  font-size:13px; line-height:1.45; -webkit-font-smoothing:antialiased;
+  font-variant-numeric:tabular-nums; font-feature-settings:"tnum" 1,"cv01" 1;
+}
+.tnum{font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1}
+.mono{font-family:var(--mono)}
+h1,h2,h3,h4{margin:0;font-weight:650;letter-spacing:-.01em}
+a{color:var(--accent-ink);text-decoration:none}
+a:hover{text-decoration:underline}
+button{font-family:inherit;cursor:pointer}
+.app{display:grid;grid-template-columns:232px 1fr;min-height:100vh}
+
+/* Sidebar */
+.side{background:var(--surface);border-right:1px solid var(--line);display:flex;flex-direction:column;position:sticky;top:0;height:100vh}
+.brand{display:flex;align-items:center;gap:10px;padding:16px 16px 14px;border-bottom:1px solid var(--line)}
+.brand .logo{flex:0 0 32px}
+.brand .txt small{display:block;color:var(--ink-3);font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;font-weight:600}
+.brand .txt strong{font-size:14px;letter-spacing:-.02em}
+.nav{padding:8px;overflow:auto;flex:1}
+.nav button{width:100%;text-align:left;background:none;border:0;color:var(--ink-2);
+  padding:8px 10px;border-radius:6px;display:flex;align-items:center;gap:9px;font-size:12.5px;font-weight:500;margin-bottom:1px}
+.nav button:hover{background:var(--surface-2);color:var(--ink)}
+.nav button.on{background:var(--accent-soft);color:var(--accent-ink);font-weight:600}
+.nav button .ix{width:18px;color:var(--ink-3);font-size:10.5px;font-weight:600}
+.nav button.on .ix{color:var(--accent-ink)}
+.side .foot{padding:10px 12px;border-top:1px solid var(--line);font-size:10.5px;color:var(--ink-3)}
+
+/* Header */
+.head{position:sticky;top:0;z-index:20;background:var(--surface);border-bottom:1px solid var(--line);
+  display:flex;align-items:center;gap:14px;padding:10px 20px}
+.head h1{font-size:15px}
+.head .sub{color:var(--ink-3);font-size:11.5px}
+.head .spacer{flex:1}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:11px;padding:4px 9px;border-radius:20px;border:1px solid var(--line-2);color:var(--ink-2);background:var(--surface-2)}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--neutral)}
+.dot.live{background:var(--pos)} .dot.fallback{background:var(--warn)} .dot.err{background:var(--neg)}
+.btn{background:var(--surface-2);border:1px solid var(--line-2);color:var(--ink);padding:6px 11px;border-radius:6px;font-size:12px;font-weight:550}
+.btn:hover{border-color:var(--accent);color:var(--accent-ink)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.primary:hover{filter:brightness(1.06);color:#fff}
+.icobtn{width:32px;height:32px;display:grid;place-items:center;padding:0;background:var(--surface-2);border:1px solid var(--line-2);border-radius:6px;color:var(--ink-2)}
+.icobtn:hover{color:var(--accent-ink);border-color:var(--accent)}
+
+.wrap{padding:18px 20px 40px;max-width:1320px}
+.sec{display:none} .sec.on{display:block}
+.sec-head{margin-bottom:14px}
+.sec-head h2{font-size:17px}
+.sec-head p{margin:3px 0 0;color:var(--ink-3);font-size:12px;max-width:70ch}
+
+/* Cards / grid */
+.grid{display:grid;gap:12px}
+.g2{grid-template-columns:repeat(2,1fr)} .g3{grid-template-columns:repeat(3,1fr)} .g4{grid-template-columns:repeat(4,1fr)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:13px 14px;box-shadow:var(--shadow)}
+.card h3{font-size:12.5px;color:var(--ink-2);font-weight:600;display:flex;align-items:center;gap:7px;margin-bottom:8px}
+.card h3 .badge{margin-left:auto}
+.kpi{position:relative}
+.kpi .lbl{font-size:11px;color:var(--ink-3);text-transform:uppercase;letter-spacing:.05em;font-weight:600;display:flex;align-items:center;gap:6px}
+.kpi .val{font-size:26px;font-weight:680;letter-spacing:-.02em;margin:3px 0 1px;line-height:1}
+.kpi .val .u{font-size:14px;color:var(--ink-3);font-weight:600;margin-left:1px}
+.kpi .meta{font-size:10.5px;color:var(--ink-3);display:flex;align-items:center;gap:6px;justify-content:space-between}
+.kpi .spark{margin-top:7px}
+.chg{font-weight:650} .chg.up{color:var(--pos)} .chg.dn{color:var(--neg)} .chg.fl{color:var(--neutral)}
+.badge{font-size:9.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:2px 6px;border-radius:4px;border:1px solid var(--line-2);color:var(--ink-3)}
+.badge.live{color:var(--pos);border-color:color-mix(in srgb,var(--pos) 40%,transparent);background:color-mix(in srgb,var(--pos) 8%,transparent)}
+.badge.fallback{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 40%,transparent);background:color-mix(in srgb,var(--warn) 8%,transparent)}
+.badge.model{color:var(--c4);border-color:color-mix(in srgb,var(--c4) 40%,transparent);background:color-mix(in srgb,var(--c4) 8%,transparent)}
+.badge.err{color:var(--neg);border-color:color-mix(in srgb,var(--neg) 40%,transparent)}
+
+/* summary strip */
+.summary{background:linear-gradient(0deg,var(--surface),var(--surface));border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:var(--radius);padding:12px 15px;margin-bottom:14px;font-size:12.5px;color:var(--ink-2)}
+.summary strong{color:var(--ink)}
+
+/* stress meter */
+.meter{height:9px;background:var(--surface-3);border-radius:6px;overflow:hidden;position:relative;margin:6px 0}
+.meter>i{position:absolute;top:0;bottom:0;left:0;border-radius:6px;transition:width .5s ease,background .5s}
+.gaugewrap{display:flex;align-items:center;gap:12px}
+
+/* tables */
+table{width:100%;border-collapse:collapse;font-size:12px}
+th,td{text-align:right;padding:6px 9px;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--ink-3);font-weight:600;font-size:10.5px;text-transform:uppercase;letter-spacing:.04em;position:sticky;top:0;background:var(--surface)}
+tbody tr:hover{background:var(--surface-2)}
+td.num{font-variant-numeric:tabular-nums}
+
+/* levers */
+.lever{border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);padding:11px 13px;margin-bottom:10px}
+.lever .top{display:flex;align-items:baseline;gap:8px;margin-bottom:6px}
+.lever .top .name{font-weight:600;font-size:12.5px}
+.lever .top .now{margin-left:auto;font-family:var(--mono);font-size:12px;color:var(--accent-ink);font-weight:600}
+.lever input[type=range]{width:100%;accent-color:var(--accent);height:20px}
+.lever .paths{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px;font-size:11px}
+.lever .paths div{background:var(--surface-2);border:1px solid var(--line);border-radius:5px;padding:6px 8px}
+.lever .paths .k{color:var(--ink-3);font-size:9.5px;text-transform:uppercase;letter-spacing:.04em;font-weight:600;display:block;margin-bottom:2px}
+.lever .trans{font-size:11px;color:var(--ink-3);margin-top:7px}
+.lever .risk{color:var(--neg)}
+
+/* controls */
+.ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+.ctl label{font-size:11px;color:var(--ink-3);font-weight:600}
+select,input[type=text]{font-family:inherit;font-size:12px;background:var(--surface);border:1px solid var(--line-2);color:var(--ink);border-radius:6px;padding:5px 8px}
+.chip{font-size:11px;padding:5px 10px;border-radius:20px;border:1px solid var(--line-2);background:var(--surface);color:var(--ink-2);font-weight:550}
+.chip.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.seg{display:inline-flex;border:1px solid var(--line-2);border-radius:6px;overflow:hidden}
+.seg button{background:var(--surface);border:0;border-right:1px solid var(--line-2);padding:5px 11px;font-size:11.5px;color:var(--ink-2);font-weight:550}
+.seg button:last-child{border-right:0}
+.seg button.on{background:var(--accent);color:#fff}
+
+/* equation cards */
+.eq{background:var(--surface-2);border:1px solid var(--line);border-radius:6px;padding:9px 11px;margin:6px 0;font-family:var(--mono);font-size:11.5px;color:var(--ink-2);overflow-x:auto}
+.eq b{color:var(--accent-ink)}
+details.eqcard{border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);margin-bottom:10px}
+details.eqcard>summary{cursor:pointer;padding:11px 13px;font-weight:600;font-size:12.5px;list-style:none;display:flex;align-items:center;gap:8px}
+details.eqcard>summary::-webkit-details-marker{display:none}
+details.eqcard>summary::before{content:"▸";color:var(--ink-3);transition:transform .15s}
+details.eqcard[open]>summary::before{transform:rotate(90deg)}
+details.eqcard .body{padding:0 13px 13px}
+
+.legend{display:flex;flex-wrap:wrap;gap:12px;font-size:11px;color:var(--ink-2);margin-top:6px}
+.legend span{display:inline-flex;align-items:center;gap:5px}
+.legend i{width:11px;height:3px;border-radius:2px;display:inline-block}
+.note{font-size:10.5px;color:var(--ink-3);margin-top:6px}
+.skel{background:linear-gradient(90deg,var(--surface-2),var(--surface-3),var(--surface-2));background-size:200% 100%;animation:sh 1.2s infinite;border-radius:5px;height:14px}
+@keyframes sh{0%{background-position:200% 0}100%{background-position:-200% 0}}
+.empty{color:var(--ink-3);font-size:12px;text-align:center;padding:22px;border:1px dashed var(--line-2);border-radius:6px}
+svg{display:block}
+.tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--surface);font-size:11px;padding:5px 8px;border-radius:5px;z-index:99;opacity:0;transition:opacity .1s;font-family:var(--mono);white-space:nowrap;box-shadow:var(--shadow)}
+.interp{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:9px}
+.interp .it{background:var(--surface-2);border:1px solid var(--line);border-radius:6px;padding:9px 11px}
+.interp .it .k{font-size:10px;text-transform:uppercase;letter-spacing:.04em;color:var(--ink-3);font-weight:600}
+.interp .it .v{font-size:14px;font-weight:650;margin:2px 0}
+.interp .it .bar{height:5px;border-radius:4px;background:var(--surface-3);overflow:hidden;margin-top:4px}
+.interp .it .bar>i{display:block;height:100%;border-radius:4px}
+@media(max-width:1080px){.g4{grid-template-columns:repeat(2,1fr)}.g3{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:820px){
+  .app{grid-template-columns:1fr}
+  .side{position:static;height:auto;flex-direction:row;overflow:auto;align-items:center}
+  .brand{border-bottom:0;border-right:1px solid var(--line);flex:0 0 auto}
+  .nav{display:flex;flex:1}.nav button{white-space:nowrap;margin:0 2px}.side .foot{display:none}
+  .g2,.g3,.g4{grid-template-columns:1fr}
+  .lever .paths{grid-template-columns:1fr}
+}
+</style>
+
+<div class="app">
+  <aside class="side">
+    <div class="brand">
+      <svg class="logo" width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
+        <rect x="1" y="1" width="30" height="30" rx="6" fill="none" stroke="var(--accent)" stroke-width="1.6"/>
+        <path d="M6 22 L12 14 L17 18 L26 8" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="26" cy="8" r="2.4" fill="var(--accent)"/>
+        <path d="M6 26 H26" stroke="var(--line-2)" stroke-width="1.4"/>
+      </svg>
+      <div class="txt"><small>Macro Strategy Lab</small><strong>Policy Control Room</strong></div>
+    </div>
+    <nav class="nav" id="nav" aria-label="Sections"></nav>
+    <div class="foot">Educational systems model — not a forecast. Live &amp; modeled data are labeled throughout.</div>
+  </aside>
+
+  <main>
+    <header class="head">
+      <h1>Australia <span class="sub">/ <span id="secTitle">Live overview</span></span></h1>
+      <div class="spacer"></div>
+      <span class="pill" id="dataStatus"><span class="dot" id="statusDot"></span><span id="statusTxt">Connecting…</span></span>
+      <button class="btn primary" id="reinit" title="Re-run adapters and re-seed the model from the latest observed data">↻ Reinitialize from latest data</button>
+      <button class="icobtn" id="theme" title="Toggle dark mode" aria-label="Toggle dark mode">◐</button>
+    </header>
+    <div class="wrap">
+      <section class="sec" id="s-overview"></section>
+      <section class="sec" id="s-now"></section>
+      <section class="sec" id="s-levers"></section>
+      <section class="sec" id="s-model"></section>
+      <section class="sec" id="s-scenarios"></section>
+      <section class="sec" id="s-shocks"></section>
+      <section class="sec" id="s-global"></section>
+      <section class="sec" id="s-explain"></section>
+      <section class="sec" id="s-sources"></section>
+    </div>
+  </main>
+</div>
+<div class="tip" id="tip"></div>
+
+<script>
+"use strict";
+/* ============================================================================
+   0.  UTIL
+   ==========================================================================*/
+const $=(s,r=document)=>r.querySelector(s);
+const el=(t,a={},...kids)=>{const n=document.createElement(t);for(const k in a){if(k==="class")n.className=a[k];else if(k==="html")n.innerHTML=a[k];else if(k.startsWith("on"))n.addEventListener(k.slice(2),a[k]);else n.setAttribute(k,a[k]);}for(const c of kids.flat()){if(c!=null)n.append(c.nodeType?c:document.createTextNode(c));}return n;};
+const fmt=(v,d=1)=>v==null||isNaN(v)?"–":Number(v).toLocaleString("en-AU",{minimumFractionDigits:d,maximumFractionDigits:d});
+const sign=(v,d=1)=>(v>0?"+":"")+fmt(v,d);
+const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+const nowStr=()=>{try{return new Date().toISOString().replace("T"," ").slice(0,16)+" UTC";}catch(e){return "—";}};
+const tip=$("#tip");
+function showTip(x,y,html){tip.innerHTML=html;tip.style.opacity=1;const r=tip.getBoundingClientRect();tip.style.left=Math.min(x+12,innerWidth-r.width-8)+"px";tip.style.top=(y-r.height-10)+"px";}
+function hideTip(){tip.style.opacity=0;}
+
+/* ============================================================================
+   1.  DATA SOURCE REGISTRY  +  FALLBACK PAYLOADS
+   Fallback values reflect recent (2023–2025) Australian & peer readings and are
+   clearly flagged isLive:false so nothing masquerades as live data.
+   ==========================================================================*/
+const SOURCES={
+  worldbank:{agency:"World Bank",dataset:"World Development Indicators",url:"https://api.worldbank.org/v2/",license:"CC BY-4.0",note:"Open API, CORS-enabled — used as the primary cross-origin live source."},
+  abs:{agency:"Australian Bureau of Statistics",dataset:"ABS Data API (SDMX-JSON, beta)",url:"https://data.api.abs.gov.au/rest/data/",license:"CC BY 4.0",note:"Official beta API. Browser CORS is inconsistent; adapter attempts a live call then falls back."},
+  rba:{agency:"Reserve Bank of Australia",dataset:"Statistical Tables (CSV)",url:"https://www.rba.gov.au/statistics/tables/",license:"CC BY 4.0 (RBA)",note:"Published CSV tables (F1.1 rates, G1 CPI, H-series). CSV host typically lacks CORS headers; adapter falls back to documented recent values."},
+  datagov:{agency:"data.gov.au",dataset:"Australian Government open datasets",url:"https://data.gov.au/data/",license:"varies (mostly CC BY)",note:"CKAN catalogue; referenced for structural/social series."},
+};
+// per-series retrieval status tracked at runtime
+const STATUS={}; // id -> {isLive, source, retrievedAt, url, err}
+
+// World Bank indicator codes
+const WB={
+  cpi:"FP.CPI.TOTL.ZG", unemp:"SL.UEM.TOTL.ZS", gdp:"NY.GDP.MKTP.KD.ZG",
+  cons:"NE.CON.PRVT.KD.ZG", pop:"SP.POP.GROW", debt:"GC.DOD.TOTL.GD.ZS",
+  lend:"FR.INR.LEND.ZS", gni:"NY.GDP.PCAP.KD.ZG",
+};
+
+// Recent-observation fallbacks (annual, most-recent-first not required; stored ascending)
+const FB={
+  au:{
+    cpi:[[2018,1.9],[2019,1.6],[2020,0.9],[2021,2.9],[2022,6.6],[2023,5.6],[2024,3.2],[2025,2.9]],
+    unemp:[[2018,5.3],[2019,5.2],[2020,6.5],[2021,5.1],[2022,3.7],[2023,3.7],[2024,4.0],[2025,4.3]],
+    gdp:[[2018,2.8],[2019,1.9],[2020,-2.1],[2021,5.5],[2022,3.9],[2023,2.0],[2024,1.3],[2025,1.6]],
+    wpi:[[2018,2.2],[2019,2.2],[2020,1.4],[2021,2.3],[2022,3.4],[2023,4.2],[2024,3.5],[2025,3.4]],
+    cashrate:[[2018,1.5],[2019,0.75],[2020,0.1],[2021,0.1],[2022,3.1],[2023,4.35],[2024,4.35],[2025,3.85]],
+    inflexp:[[2020,1.2],[2021,1.9],[2022,3.6],[2023,3.9],[2024,3.6],[2025,3.4]],
+    retail:[[2020,-2.8],[2021,4.9],[2022,7.5],[2023,2.0],[2024,1.5],[2025,3.0]],
+    pop:[[2020,1.2],[2021,0.1],[2022,0.9],[2023,2.4],[2024,2.0],[2025,1.6]],
+    hhdebt:[[2020,185],[2021,188],[2022,189],[2023,187],[2024,184],[2025,182]], // % of disposable income proxy
+    govdebt:[[2020,57],[2021,58],[2022,55],[2023,49],[2024,44],[2025,43]], // gov debt % GDP proxy
+    aud:[[2021,0.75],[2022,0.69],[2023,0.66],[2024,0.66],[2025,0.65]],
+    energy:[[2021,5],[2022,18],[2023,12],[2024,6],[2025,4]], // elec/energy price change % proxy
+    dwelling:[[2021,22],[2022,-5],[2023,8],[2024,5],[2025,4]], // dwelling price growth %
+    rents:[[2021,4],[2022,10],[2023,9],[2024,8],[2025,5]], // rent growth %
+    prod:[[2019,0.9],[2020,1.6],[2021,0.9],[2022,-1.0],[2023,-0.4],[2024,0.3],[2025,0.5]], // labour productivity growth %
+  },
+  peers:{ // {cpi,unemp,gdp,debt} latest-year snapshot fallbacks
+    USA:{cpi:2.9,unemp:4.1,gdp:2.8,debt:118,name:"United States"},
+    CAN:{cpi:2.4,unemp:6.5,gdp:1.2,debt:104,name:"Canada"},
+    GBR:{cpi:2.5,unemp:4.3,gdp:1.1,debt:101,name:"United Kingdom"},
+    NZL:{cpi:2.2,unemp:4.8,gdp:0.3,debt:46,name:"New Zealand"},
+    DEU:{cpi:2.3,unemp:3.4,gdp:-0.2,debt:64,name:"Germany"},
+    AUS:{cpi:2.9,unemp:4.3,gdp:1.6,debt:43,name:"Australia"},
+  }
+};
+
+/* ---- adapters -------------------------------------------------------------*/
+async function wbFetch(indicator,countries="AUS",fromY=2010){
+  const url=`https://api.worldbank.org/v2/country/${countries}/indicator/${indicator}?format=json&per_page=1000&date=${fromY}:2025`;
+  const r=await fetch(url,{cache:"no-store"});
+  if(!r.ok)throw new Error("HTTP "+r.status);
+  const j=await r.json();
+  if(!Array.isArray(j)||!j[1])throw new Error("empty");
+  return {rows:j[1],url};
+}
+function seriesFromWB(rows,iso){
+  const obs=rows.filter(d=>d.countryiso3code===iso&&d.value!=null)
+    .map(d=>[+d.date,+d.value]).sort((a,b)=>a[0]-b[0]);
+  return obs;
+}
+// Attempt ABS live (SDMX-JSON) — best-effort; returns null on any CORS/parse failure.
+async function absTry(flow,key){
+  try{
+    const url=`https://data.api.abs.gov.au/rest/data/${flow}/${key}?format=jsondata&detail=dataonly`;
+    const r=await fetch(url,{headers:{Accept:"application/vnd.sdmx.data+json"},cache:"no-store"});
+    if(!r.ok)throw 0;
+    const j=await r.json();
+    // minimal SDMX-JSON parse
+    const ds=j.data.dataSets[0];const dim=j.data.structure.dimensions.observation[0].values;
+    const key0=Object.keys(ds.series||{})[0];
+    const series=ds.series?ds.series[key0].observations:ds.observations;
+    const obs=Object.entries(series).map(([i,v])=>[dim[+i].id,v[0]]);
+    return {obs,url};
+  }catch(e){return null;}
+}
+
+function mkSeries(id,meta,obs,isLive,url){
+  STATUS[id]={isLive,source:meta.source,retrievedAt:nowStr(),url:url||SOURCES[meta.source].url,err:meta.err||null};
+  return {id,source:meta.source,dataset:meta.dataset,label:meta.label,unit:meta.unit,
+    frequency:meta.frequency,observations:obs,sourceUrl:url||SOURCES[meta.source].url,
+    retrievedAt:nowStr(),isLive};
+}
+
+const DB={}; // id -> normalized series
+
+async function loadAll(){
+  DB.__loading=true;
+  // 1. World Bank AUS core (live, CORS-friendly)
+  const wbJobs=[
+    ["au_cpi_wb",WB.cpi,"CPI inflation (WB)","%","annual"],
+    ["au_unemp_wb",WB.unemp,"Unemployment rate (WB)","%","annual"],
+    ["au_gdp_wb",WB.gdp,"Real GDP growth (WB)","%","annual"],
+    ["au_cons_wb",WB.cons,"Household consumption growth (WB)","%","annual"],
+    ["au_pop_wb",WB.pop,"Population growth (WB)","%","annual"],
+    ["au_debt_wb",WB.debt,"Central govt debt (WB)","% GDP","annual"],
+  ];
+  await Promise.all(wbJobs.map(async ([id,code,label,unit,freq])=>{
+    try{
+      const {rows,url}=await wbFetch(code,"AUS",2008);
+      const obs=seriesFromWB(rows,"AUS");
+      if(!obs.length)throw new Error("no obs");
+      DB[id]=mkSeries(id,{source:"worldbank",dataset:"WDI",label,unit,frequency:freq},obs,true,url);
+    }catch(e){
+      // fall back to embedded
+      const map={au_cpi_wb:"cpi",au_unemp_wb:"unemp",au_gdp_wb:"gdp",au_cons_wb:"retail",au_pop_wb:"pop",au_debt_wb:"govdebt"};
+      DB[id]=mkSeries(id,{source:"worldbank",dataset:"WDI",label,unit,frequency:freq,err:String(e)},FB.au[map[id]],false);
+    }
+  }));
+
+  // 2. ABS live attempts (labour force, CPI, WPI) — likely CORS-blocked -> fallback
+  const absSeries=[
+    ["abs_cpi","CPI inflation (ABS)","%","quarterly","cpi","CPI","1.1"],
+    ["abs_unemp","Unemployment rate (ABS)","%","monthly","unemp","LF","M2.1"],
+    ["abs_wpi","Wage Price Index growth (ABS)","%","quarterly","wpi","WPI","1"],
+    ["abs_retail","Retail trade growth (ABS)","%","monthly","retail","RT","1"],
+    ["abs_pop","Population growth (ABS)","%","quarterly","pop","ERP_QUARTERLY","1"],
+  ];
+  for(const [id,label,unit,freq,fbk,flow,key] of absSeries){
+    let live=await absTry(flow,key);
+    if(live&&live.obs&&live.obs.length){
+      DB[id]=mkSeries(id,{source:"abs",dataset:flow,label,unit,frequency:freq},live.obs.map(([d,v])=>[d,v]),true,live.url);
+    }else{
+      DB[id]=mkSeries(id,{source:"abs",dataset:flow,label,unit,frequency:freq,err:"CORS/unavailable in browser"},FB.au[fbk],false);
+    }
+  }
+
+  // 3. RBA series — CSV host lacks CORS; use documented recent values as labeled fallback
+  const rbaSeries=[
+    ["rba_cash","Cash rate target (RBA F1.1)","%","monthly","cashrate"],
+    ["rba_inflexp","Inflation expectations (RBA)","%","quarterly","inflexp"],
+    ["rba_hhdebt","Household debt to income (RBA E2)","ratio","quarterly","hhdebt"],
+    ["rba_aud","AUD/USD exchange rate (RBA F11)","USD","daily","aud"],
+  ];
+  for(const [id,label,unit,freq,fbk] of rbaSeries){
+    // attempt fetch (will usually throw on CORS)
+    let done=false;
+    try{
+      const url=SOURCES.rba.url+"csv/f1.1-data.csv";
+      const r=await fetch(url,{cache:"no-store"});
+      if(r.ok&&id==="rba_cash"){
+        const t=await r.text();const lines=t.trim().split(/\r?\n/);
+        const obs=[];for(const ln of lines){const c=ln.split(",");const y=(c[0]||"").match(/(19|20)\d{2}/);const v=parseFloat(c[1]);if(y&&!isNaN(v))obs.push([+y[0].slice(0,4),v]);}
+        if(obs.length){DB[id]=mkSeries(id,{source:"rba",dataset:"F1.1",label,unit,frequency:freq},obs,true,url);done=true;}
+      }
+    }catch(e){/* expected */}
+    if(!done)DB[id]=mkSeries(id,{source:"rba",dataset:label,label,unit,frequency:freq,err:"CSV host CORS-blocked in browser"},FB.au[fbk],false);
+  }
+
+  // 4. Structural / social — embedded from documented ABS/RBA/data.gov.au readings
+  const struct=[
+    ["au_energy","Energy / electricity price change (ABS proxy)","%","annual","energy","abs"],
+    ["au_dwelling","Dwelling price growth (ABS/CoreLogic proxy)","%","annual","dwelling","abs"],
+    ["au_rents","Rent growth (ABS CPI rents proxy)","%","annual","rents","abs"],
+    ["au_prod","Labour productivity growth (ABS proxy)","%","annual","prod","abs"],
+    ["au_wpi","Wage Price Index growth","%","annual","wpi","abs"],
+    ["au_cash","Cash rate target","%","annual","cashrate","rba"],
+    ["au_inflexp","Inflation expectations","%","annual","inflexp","rba"],
+    ["au_aud","AUD/USD","USD","annual","aud","rba"],
+  ];
+  for(const [id,label,unit,freq,fbk,src] of struct){
+    DB[id]=mkSeries(id,{source:src,dataset:label,label,unit,frequency:freq,err:"embedded reference values"},FB.au[fbk],false);
+  }
+
+  // 5. Peers (World Bank latest) for global comparison
+  DB.__peers={};
+  const peerCodes=["AUS","USA","CAN","GBR","NZL","DEU"];
+  const peerInd={cpi:WB.cpi,unemp:WB.unemp,gdp:WB.gdp,debt:WB.debt};
+  for(const iso of peerCodes)DB.__peers[iso]={name:FB.peers[iso].name,live:{}};
+  try{
+    for(const [k,code] of Object.entries(peerInd)){
+      const {rows}=await wbFetch(code,peerCodes.join(";"),2018);
+      for(const iso of peerCodes){
+        const s=seriesFromWB(rows,iso);
+        DB.__peers[iso].live[k]=s.length?s[s.length-1][1]:FB.peers[iso][k];
+        if(s.length)DB.__peers[iso].isLive=true;
+      }
+    }
+    STATUS.peers={isLive:true,source:"worldbank",retrievedAt:nowStr(),url:SOURCES.worldbank.url};
+  }catch(e){
+    for(const iso of peerCodes)DB.__peers[iso]={name:FB.peers[iso].name,live:FB.peers[iso],isLive:false};
+    STATUS.peers={isLive:false,source:"worldbank",retrievedAt:nowStr(),err:String(e)};
+  }
+
+  DB.__loading=false;
+  DB.__loadedAt=nowStr();
+}
+
+// helper: last value of a series
+const last=(id)=>{const s=DB[id];return s&&s.observations.length?s.observations[s.observations.length-1]:null;};
+const lastV=(id)=>{const l=last(id);return l?l[1]:null;};
+const prevV=(id)=>{const s=DB[id];return s&&s.observations.length>1?s.observations[s.observations.length-2][1]:null;};
+
+/* ============================================================================
+   2.  LIGHTWEIGHT SVG CHARTS  (self-contained, theme-aware)
+   ==========================================================================*/
+const CW=()=>getComputedStyle(document.documentElement);
+function axisColor(){return CW().getPropertyValue("--line-2").trim();}
+function inkColor(){return CW().getPropertyValue("--ink-3").trim();}
+
+function sparkline(obs,{w=120,h=30,color="var(--accent)"}={}){
+  if(!obs||obs.length<2)return el("div",{class:"empty",style:"padding:6px;font-size:10px"},"—");
+  const xs=obs.map(o=>o[0]),ys=obs.map(o=>o[1]);
+  const mnx=Math.min(...xs),mxx=Math.max(...xs),mny=Math.min(...ys),mxy=Math.max(...ys);
+  const sx=v=>mxx===mnx?0:(v-mnx)/(mxx-mnx)*w, sy=v=>mxy===mny?h/2:h-2-(v-mny)/(mxy-mny)*(h-4);
+  const d=obs.map((o,i)=>(i?"L":"M")+sx(o[0]).toFixed(1)+" "+sy(o[1]).toFixed(1)).join(" ");
+  const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
+  svg.setAttribute("width",w);svg.setAttribute("height",h);svg.setAttribute("viewBox",`0 0 ${w} ${h}`);
+  svg.innerHTML=`<path d="${d}" fill="none" stroke="${color}" stroke-width="1.5" stroke-linejoin="round"/>
+    <circle cx="${sx(obs[obs.length-1][0]).toFixed(1)}" cy="${sy(obs[obs.length-1][1]).toFixed(1)}" r="2" fill="${color}"/>`;
+  return svg;
+}
+
+function lineChart(series,{w=560,h=240,unit="%",yzero=false,legend=true,xlabel=""}={}){
+  // series: [{label,color,obs:[[x,y]],dash}]
+  const wrap=el("div",{});
+  const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
+  const pad={l:44,r:14,t:12,b:26};
+  svg.setAttribute("viewBox",`0 0 ${w} ${h}`);svg.setAttribute("width","100%");svg.style.maxWidth=w+"px";
+  const all=series.flatMap(s=>s.obs);
+  if(!all.length){wrap.append(el("div",{class:"empty"},"No data available for this view."));return wrap;}
+  const xs=all.map(o=>o[0]),ys=all.map(o=>o[1]);
+  let mnx=Math.min(...xs),mxx=Math.max(...xs);
+  let mny=Math.min(...ys),mxy=Math.max(...ys);
+  if(yzero)mny=Math.min(0,mny);
+  const padY=(mxy-mny)*0.12||1;mny-=padY;mxy+=padY;
+  const sx=v=>pad.l+(mxx===mnx?0:(v-mnx)/(mxx-mnx))*(w-pad.l-pad.r);
+  const sy=v=>pad.t+(1-(v-mny)/(mxy-mny))*(h-pad.t-pad.b);
+  const ax=axisColor(),ink=inkColor();
+  let g="";
+  // y grid
+  const ticks=5;for(let i=0;i<=ticks;i++){const val=mny+(mxy-mny)*i/ticks;const y=sy(val);
+    g+=`<line x1="${pad.l}" y1="${y.toFixed(1)}" x2="${w-pad.r}" y2="${y.toFixed(1)}" stroke="${ax}" stroke-width=".5" opacity=".55"/>`;
+    g+=`<text x="${pad.l-6}" y="${(y+3).toFixed(1)}" text-anchor="end" font-size="9.5" fill="${ink}" font-family="monospace">${fmt(val,val>100?0:1)}</text>`;}
+  // zero line
+  if(mny<0&&mxy>0){const zy=sy(0);g+=`<line x1="${pad.l}" y1="${zy}" x2="${w-pad.r}" y2="${zy}" stroke="${ink}" stroke-width=".8" opacity=".6"/>`;}
+  // x ticks
+  const nx=Math.min(6,mxx-mnx);for(let i=0;i<=nx;i++){const xv=Math.round(mnx+(mxx-mnx)*i/nx);const x=sx(xv);
+    g+=`<text x="${x.toFixed(1)}" y="${h-8}" text-anchor="middle" font-size="9.5" fill="${ink}" font-family="monospace">${xv}</text>`;}
+  // paths
+  series.forEach(s=>{
+    if(s.obs.length<1)return;
+    const d=s.obs.map((o,i)=>(i?"L":"M")+sx(o[0]).toFixed(1)+" "+sy(o[1]).toFixed(1)).join(" ");
+    g+=`<path d="${d}" fill="none" stroke="${s.color}" stroke-width="1.8" stroke-linejoin="round"${s.dash?` stroke-dasharray="4 3"`:""}/>`;
+    const lp=s.obs[s.obs.length-1];g+=`<circle cx="${sx(lp[0]).toFixed(1)}" cy="${sy(lp[1]).toFixed(1)}" r="2.5" fill="${s.color}"/>`;
+  });
+  svg.innerHTML=g;
+  // hover
+  const hl=document.createElementNS("http://www.w3.org/2000/svg","line");
+  hl.setAttribute("stroke",ink);hl.setAttribute("stroke-width",".7");hl.setAttribute("opacity","0");svg.append(hl);
+  svg.addEventListener("mousemove",ev=>{
+    const r=svg.getBoundingClientRect();const px=(ev.clientX-r.left)/r.width*w;
+    const xv=Math.round(mnx+(px-pad.l)/(w-pad.l-pad.r)*(mxx-mnx));
+    if(xv<mnx||xv>mxx){hl.setAttribute("opacity",0);hideTip();return;}
+    hl.setAttribute("opacity",".6");hl.setAttribute("x1",sx(xv));hl.setAttribute("x2",sx(xv));hl.setAttribute("y1",pad.t);hl.setAttribute("y2",h-pad.b);
+    let rows=series.map(s=>{const o=s.obs.find(o=>o[0]===xv)||s.obs.reduce((a,b)=>Math.abs(b[0]-xv)<Math.abs(a[0]-xv)?b:a,s.obs[0]);
+      return `<span style="color:${s.color}">■</span> ${s.label}: <b>${fmt(o[1],1)}${unit}</b>`;}).join("<br>");
+    showTip(ev.clientX,ev.clientY,`<b>${xv}</b><br>${rows}`);
+  });
+  svg.addEventListener("mouseleave",()=>{hl.setAttribute("opacity",0);hideTip();});
+  wrap.append(svg);
+  if(legend&&series.length>1){const lg=el("div",{class:"legend"});series.forEach(s=>lg.append(el("span",{},el("i",{style:`background:${s.color}`}),s.label)));wrap.append(lg);}
+  if(xlabel)wrap.append(el("div",{class:"note"},xlabel));
+  return wrap;
+}
+
+function barChart(data,{w=560,h=240,unit="%",color="var(--c2)"}={}){
+  // data: [{label,value,color?}]
+  const wrap=el("div",{});const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
+  const pad={l:44,r:12,t:12,b:44};svg.setAttribute("viewBox",`0 0 ${w} ${h}`);svg.setAttribute("width","100%");svg.style.maxWidth=w+"px";
+  if(!data.length){wrap.append(el("div",{class:"empty"},"No data."));return wrap;}
+  const vs=data.map(d=>d.value);let mn=Math.min(0,...vs),mx=Math.max(0,...vs);const pd=(mx-mn)*0.1||1;mx+=pd;if(mn<0)mn-=pd;
+  const sy=v=>pad.t+(1-(v-mn)/(mx-mn))*(h-pad.t-pad.b);
+  const bw=(w-pad.l-pad.r)/data.length*0.62;const step=(w-pad.l-pad.r)/data.length;
+  const ax=axisColor(),ink=inkColor();let g="";
+  for(let i=0;i<=4;i++){const val=mn+(mx-mn)*i/4;const y=sy(val);g+=`<line x1="${pad.l}" y1="${y}" x2="${w-pad.r}" y2="${y}" stroke="${ax}" stroke-width=".5" opacity=".5"/><text x="${pad.l-6}" y="${y+3}" text-anchor="end" font-size="9.5" fill="${ink}" font-family="monospace">${fmt(val,0)}</text>`;}
+  const zy=sy(0);
+  data.forEach((d,i)=>{const cx=pad.l+step*i+step/2;const y=sy(d.value);const c=d.color||color;
+    const top=Math.min(y,zy),ht=Math.abs(zy-y);
+    g+=`<rect x="${(cx-bw/2).toFixed(1)}" y="${top.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(1,ht).toFixed(1)}" rx="2" fill="${c}"/>`;
+    g+=`<text x="${cx.toFixed(1)}" y="${(top-4).toFixed(1)}" text-anchor="middle" font-size="9.5" fill="${ink}" font-family="monospace">${fmt(d.value,1)}</text>`;
+    g+=`<text x="${cx.toFixed(1)}" y="${h-16}" text-anchor="middle" font-size="9.5" fill="${ink}">${d.label.length>9?d.label.slice(0,8)+"…":d.label}</text>`;
+  });
+  svg.innerHTML=g;wrap.append(svg);return wrap;
+}
+
+function radarChart(axes,sets,{size=300}={}){
+  // axes:[label], sets:[{label,color,values:[0..1]}]
+  const wrap=el("div",{});const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
+  const c=size/2,R=size/2-38;svg.setAttribute("viewBox",`0 0 ${size} ${size}`);svg.setAttribute("width","100%");svg.style.maxWidth=size+"px";
+  const N=axes.length,ax=axisColor(),ink=inkColor();let g="";
+  for(let r=1;r<=4;r++){let pts="";for(let i=0;i<N;i++){const a=-Math.PI/2+i/N*2*Math.PI;pts+=`${(c+Math.cos(a)*R*r/4).toFixed(1)},${(c+Math.sin(a)*R*r/4).toFixed(1)} `;}g+=`<polygon points="${pts}" fill="none" stroke="${ax}" stroke-width=".5" opacity=".55"/>`;}
+  for(let i=0;i<N;i++){const a=-Math.PI/2+i/N*2*Math.PI;const x=c+Math.cos(a)*R,y=c+Math.sin(a)*R;g+=`<line x1="${c}" y1="${c}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" stroke="${ax}" stroke-width=".5" opacity=".5"/>`;
+    const lx=c+Math.cos(a)*(R+16),ly=c+Math.sin(a)*(R+16);g+=`<text x="${lx.toFixed(1)}" y="${(ly+3).toFixed(1)}" text-anchor="${Math.abs(Math.cos(a))<0.3?"middle":(Math.cos(a)>0?"start":"end")}" font-size="9.5" fill="${ink}">${axes[i]}</text>`;}
+  sets.forEach(s=>{let pts="";s.values.forEach((v,i)=>{const a=-Math.PI/2+i/N*2*Math.PI;const rr=R*clamp(v,0,1);pts+=`${(c+Math.cos(a)*rr).toFixed(1)},${(c+Math.sin(a)*rr).toFixed(1)} `;});
+    g+=`<polygon points="${pts}" fill="${s.color}" fill-opacity=".14" stroke="${s.color}" stroke-width="1.6"/>`;});
+  svg.innerHTML=g;wrap.append(svg);
+  if(sets.length){const lg=el("div",{class:"legend"});sets.forEach(s=>lg.append(el("span",{},el("i",{style:`background:${s.color}`}),s.label)));wrap.append(lg);}
+  return wrap;
+}
+
+/* ============================================================================
+   3.  MACRO MODEL  (quarterly dynamics; educational)
+   ==========================================================================*/
+const MODEL={
+  params:{ // adjustable
+    phillips:0.28,      // κ  slope on -unemployment gap
+    okun:0.45,          // Okun coefficient (u gap per output gap)
+    taylorPi:0.55,      // φπ (per quarter contribution)
+    taylorY:0.35,       // φy
+    smoothing:0.80,     // θ interest-rate inertia (per quarter)
+    isRate:0.32,        // β sensitivity of output gap to real rate gap
+    persistence:0.72,   // ρ output gap inertia
+    expAdapt:0.55,      // λ weight on lagged expectation vs realized inflation
+    rStar:0.9,          // neutral real rate %
+    piTarget:2.5,       // inflation target midpoint
+    uStar:4.25,         // NAIRU
+    advanced:false,
+  },
+  levers:{}, // set below
+  shock:null,
+  init:null, // seeded initial state
+};
+
+// Lever definitions (value range -100..100 or 0..100)
+const LEVERS=[
+  {id:"monetary",name:"Monetary stance",min:-100,max:100,def:0,unit:"",fmt:v=>v>15?"Hawkish":v<-15?"Dovish":"Neutral",
+    trans:"Shifts the Taylor-rule intercept: a hawkish bias lifts the real policy rate for any given inflation.",
+    st:"Slows demand, firms up AUD, cools credit.",md:"Anchors inflation expectations if credible.",risk:"Over-tightening deepens the unemployment gap."},
+  {id:"fiscal",name:"Fiscal expansion / austerity",min:-100,max:100,def:0,unit:"",fmt:v=>v>10?"Expansion":v<-10?"Austerity":"Balanced",
+    trans:"Direct demand impulse into the IS block; accumulates onto public debt.",
+    st:"Raises output gap, lowers unemployment.",md:"Adds to debt; crowding pressure if debt already high.",risk:"Fiscal-led overheating and rising debt-service burden."},
+  {id:"taxprog",name:"Tax progressivity",min:0,max:100,def:40,unit:"",fmt:v=>v+"/100",
+    trans:"Redistributes; improves fiscal balance and reduces social pressure, mild demand drag.",
+    st:"Small demand cooling, better deficit path.",md:"Lower inequality → lower social strain.",risk:"Too high can blunt investment incentives."},
+  {id:"welfare",name:"Welfare generosity",min:0,max:100,def:45,unit:"",fmt:v=>v+"/100",
+    trans:"Automatic stabiliser: supports demand in downturns, eases social pressure, adds to spending.",
+    st:"Cushions unemployment shock to demand.",md:"Higher structural spending / debt.",risk:"Persistent deficits if untargeted."},
+  {id:"infra",name:"Infrastructure investment",min:0,max:100,def:40,unit:"",fmt:v=>v+"/100",
+    trans:"Near-term demand + slow productivity build; effectiveness scales with institutional capacity.",
+    st:"Demand boost, some import leakage.",md:"Raises productivity and potential output.",risk:"Poor governance → cost overruns, weak returns."},
+  {id:"education",name:"Education / skills investment",min:0,max:100,def:45,unit:"",fmt:v=>v+"/100",
+    trans:"Slow human-capital accumulation lifting productivity and lowering the NAIRU over time.",
+    st:"Minimal short-run effect.",md:"Higher productivity, lower structural unemployment.",risk:"Long lags; benefits accrue over years."},
+  {id:"industrial",name:"Industrial policy intensity",min:0,max:100,def:30,unit:"",fmt:v=>v+"/100",
+    trans:"Targets industrial capability; payoff conditional on institutional capacity.",
+    st:"Demand + investment impulse.",md:"Builds productive capability & resilience.",risk:"Capture / misallocation when capacity is weak."},
+  {id:"housing",name:"Housing supply reform",min:0,max:100,def:35,unit:"",fmt:v=>v+"/100",
+    trans:"Slowly eases dwelling & rent inflation and improves labour mobility.",
+    st:"Little immediate price relief.",md:"Lower housing cost pressure, better mobility.",risk:"Political friction; multi-year build times."},
+  {id:"energy",name:"Energy transition speed",min:0,max:100,def:40,unit:"",fmt:v=>v+"/100",
+    trans:"Raises transition maturity, reducing exposure of inflation to energy shocks.",
+    st:"Upfront investment demand.",md:"Lower energy-driven cost-push over time.",risk:"Transition-period price volatility."},
+  {id:"migration",name:"Migration openness",min:0,max:100,def:55,unit:"",fmt:v=>v+"/100",
+    trans:"Adds to both demand and supply; eases labour tightness, pressures housing.",
+    st:"Boosts demand & population growth.",md:"Eases wage/skill bottlenecks; adds housing demand.",risk:"Housing & infrastructure strain if supply lags."},
+  {id:"trade",name:"Trade openness",min:0,max:100,def:60,unit:"",fmt:v=>v+"/100",
+    trans:"Improves productivity and import competition, raises external exposure.",
+    st:"Cheaper imports, competitive discipline.",md:"Productivity gains via specialisation.",risk:"Greater exposure to global shocks."},
+  {id:"statecap",name:"State capacity / institutional reform",min:0,max:100,def:50,unit:"",fmt:v=>v+"/100",
+    trans:"Raises institutional capacity — a multiplier on the effectiveness of every structural lever.",
+    st:"Slow-moving; little immediate effect.",md:"Amplifies returns to infra/industrial/energy policy.",risk:"Reform fatigue; hard to sustain."},
+];
+LEVERS.forEach(l=>MODEL.levers[l.id]=l.def);
+
+// Seed initial state from live/fallback data
+function seedState(){
+  const infl=lastV("au_cpi_wb")??lastV("abs_cpi")??2.9;
+  const unemp=lastV("au_unemp_wb")??lastV("abs_unemp")??4.3;
+  const cash=lastV("au_cash")??3.85;
+  const gdp=lastV("au_gdp_wb")??1.6;
+  const exp=lastV("au_inflexp")??3.4;
+  const debt=lastV("au_debt_wb")??43;
+  // output gap proxied from GDP growth vs ~2.3% potential
+  const ygap=clamp((gdp-2.3)/1.5,-4,4);
+  const s={
+    ygap, ugap:unemp-MODEL.params.uStar, exp, infl, rate:cash,
+    debt, prod:100, inst:0.55+ (MODEL.levers.statecap-50)/250, energy:0.45, social:0.35, resil:0.5,
+    unemp
+  };
+  MODEL.init=s;return s;
+}
+
+// Structural multipliers from levers (0..~1.4)
+function instCap(){return clamp(0.4+(MODEL.levers.statecap/100)*0.9,0.3,1.3);}
+
+// Run simulation. horizonY years, quarterly steps. Returns array of yearly-sampled states + quarterly for charts.
+function simulate(horizonY){
+  const p=MODEL.params,L=MODEL.levers;const s0=MODEL.init||seedState();
+  const Q=horizonY*4;const st={...s0};
+  const inst0=instCap();
+  const path=[];
+  // convert lever scales
+  const fiscalImp=(L.fiscal/100)*0.9;            // output-gap impulse
+  const infraImp=(L.infra/100)*0.5*inst0;
+  const industrialImp=(L.industrial/100)*0.4*inst0;
+  const welfareStab=(L.welfare/100);             // stabiliser strength
+  const monBias=(L.monetary/100)*1.2;            // hawkish/dovish bias on rate
+  const eduProd=(L.education/100)*0.06*inst0;    // per-year productivity growth add
+  const industrialProd=(L.industrial/100)*0.05*inst0;
+  const tradeProd=(L.trade/100)*0.03;
+  const housingReform=(L.housing/100);
+  const energySpeed=(L.energy/100);
+  const migration=(L.migration/100);
+  const taxProg=(L.taxprog/100);
+  for(let q=0;q<=Q;q++){
+    // ---- shock impulse (applied at q in [1..4]) ----
+    let dShock=0,supplyShock=0,costShock=0,finShock=0;
+    if(MODEL.shock&&q>=MODEL.shock.start&&q<MODEL.shock.start+MODEL.shock.len){
+      const decay=Math.pow(0.7,q-MODEL.shock.start);
+      dShock+=MODEL.shock.demand*decay; supplyShock+=(MODEL.shock.supply||0)*decay;
+      costShock+=(MODEL.shock.cost||0)*decay; finShock+=(MODEL.shock.fin||0)*decay;
+    }
+    // ---- record yearly ----
+    if(q%4===0){
+      const yr=q/4;
+      path.push({y:yr, ygap:st.ygap, unemp:st.ugap+p.uStar, infl:st.infl, rate:st.rate,
+        exp:st.exp, debt:st.debt, prod:st.prod, inst:st.inst, energy:st.energy, social:st.social, resil:st.resil});
+    }
+    if(q===Q)break;
+    // ---- structural (slow) updates, per quarter (annual rate /4) ----
+    const prodG=(eduProd+industrialProd+tradeProd+ (infraImp>0?0.02:0))/4 - 0.005; // net of drift
+    st.prod=st.prod*(1+prodG);
+    st.inst=clamp(st.inst+ (L.statecap/100-0.5)*0.01,0.25,1.35);
+    st.energy=clamp(st.energy+energySpeed*0.02*(1-st.energy),0,1);
+    st.resil=clamp(0.4+0.25*st.inst+0.2*st.energy+0.15*(1-st.debt/120)+0.1*(1-st.social),0,1);
+    // NAIRU drifts down with education/housing mobility
+    const uStarEff=p.uStar-(L.education/100)*0.5-(housingReform)*0.3;
+    // ---- monetary policy (Taylor with smoothing) ----
+    const taylorStar=p.rStar+st.exp+p.taylorPi*(st.infl-p.piTarget)+p.taylorY*st.ygap+monBias;
+    const iTarget=Math.max(0.1,taylorStar);
+    st.rate=p.smoothing*st.rate+(1-p.smoothing)*iTarget;
+    const realRate=st.rate-st.exp;
+    // ---- IS / demand (output gap) ----
+    const debtDrag=Math.max(0,(st.debt-70)/100)*0.15; // high-debt fiscal risk premium
+    let ygapNew=p.persistence*st.ygap
+      - p.isRate*(realRate-p.rStar)
+      + (fiscalImp-debtDrag)/4 + infraImp/4 + industrialImp/4
+      + migration*0.08/4
+      + dShock;
+    // welfare cushions negative shocks
+    if(dShock<0)ygapNew-=dShock*welfareStab*0.4;
+    st.ygap=clamp(ygapNew,-8,8);
+    // ---- Okun ----
+    st.ugap=-p.okun*st.ygap + finShock*0.5;
+    st.unemp=Math.max(2,uStarEff+st.ugap)- (p.uStar-uStarEff)*0; // effective
+    const ugapEff=st.unemp-uStarEff;
+    // ---- Phillips (expectations-augmented) ----
+    const housingInfl=(0.4*(1-housingReform))*0.3; // housing cost-push (eases with reform)
+    const energyInfl=costShock*(1-0.6*st.energy);  // energy shocks blunted by transition maturity
+    let inflNew=st.exp + p.phillips*(-ugapEff) + energyInfl + housingInfl + supplyShock;
+    st.infl=clamp(inflNew,-2,25);
+    // ---- adaptive expectations (anchored blend toward target by credibility) ----
+    const cred=clamp(0.25+ (monBias>0?0.15:0) + (st.inst-0.5)*0.3,0.1,0.7);
+    st.exp=p.expAdapt*st.exp+(1-p.expAdapt)*((1-cred)*st.infl+cred*p.piTarget);
+    // ---- fiscal / debt accumulation ----
+    const primaryBal=(-fiscalImp*4)*1.0 + taxProg*1.2 - welfareStab*0.8 - (L.infra/100)*0.6;
+    const growthEff=st.ygap*0.3 + (st.prod/100-1)*2;
+    st.debt=clamp(st.debt + (-primaryBal - growthEff + (st.rate-2)*st.debt/100*0.3)/4,5,180);
+    // ---- social pressure ----
+    const cost=Math.max(0,st.infl-2.5)+Math.max(0,ugapEff)*1.2+housingInfl*3;
+    st.social=clamp(0.85*st.social + 0.15*clamp(0.2+cost*0.08 - welfareStab*0.15 - taxProg*0.1,0,1),0,1);
+  }
+  return path;
+}
+
+/* ============================================================================
+   4.  SCENARIOS  &  SHOCKS
+   ==========================================================================*/
+const SCENARIOS={
+  baseline:{name:"Balanced Australia (baseline)",levers:{},params:{},desc:"Current live-seeded settings held steady."},
+  stabilize:{name:"RBA-style inflation stabilisation",levers:{monetary:35,fiscal:-15,welfare:45,housing:45},params:{taylorPi:0.7,smoothing:0.75},desc:"Hawkish Taylor bias, mild fiscal restraint to return inflation to target."},
+  fullemp:{name:"Expansionary full-employment state",levers:{monetary:-20,fiscal:45,welfare:65,infra:70,migration:65},params:{taylorPi:0.4},desc:"Demand-led drive to close the unemployment gap; accepts more inflation & debt."},
+  green:{name:"Green industrial strategy",levers:{industrial:75,energy:85,infra:70,statecap:70,education:65},params:{},desc:"Capability & transition build; effectiveness leans on high institutional capacity."},
+  housing:{name:"Housing-supply reform path",levers:{housing:85,infra:65,migration:45,statecap:65},params:{},desc:"Attacks cost-of-living via dwelling & rent supply and labour mobility."},
+  hardmoney:{name:"Hard-money / fiscal discipline",levers:{monetary:55,fiscal:-45,taxprog:55,welfare:30},params:{taylorPi:0.8,smoothing:0.7},desc:"Aggressive disinflation and debt reduction; higher unemployment risk."},
+};
+function applyScenario(key){
+  const sc=SCENARIOS[key];if(!sc)return;
+  LEVERS.forEach(l=>MODEL.levers[l.id]=l.def);
+  Object.assign(MODEL.levers,sc.levers);
+  MODEL.params={...MODEL.params};
+  Object.assign(MODEL.params,sc.params);
+}
+
+const SHOCKS={
+  recession:{name:"Global recession",demand:-2.2,fin:0.6,desc:"Sharp external demand collapse; unemployment rises, disinflationary."},
+  commodity:{name:"Commodity boom",demand:0.8,cost:0.3,desc:"Terms-of-trade windfall lifts income & the AUD; mild inflation."},
+  china:{name:"China slowdown",demand:-1.4,desc:"Weaker export demand and commodity prices weigh on growth."},
+  energyspike:{name:"Energy price spike",cost:3.5,demand:-0.4,desc:"Cost-push inflation; severity blunted by energy-transition maturity."},
+  housing:{name:"Housing correction",demand:-1.6,fin:0.9,desc:"Wealth & credit channel drag; financial-fragility stress."},
+  climate:{name:"Climate disaster",supply:1.5,demand:-0.6,desc:"Supply disruption (food/insurance) plus reconstruction demand."},
+  immig:{name:"Immigration surge",demand:1.2,supply:-0.8,desc:"Adds demand and labour supply; eases wage pressure, strains housing."},
+  productivity:{name:"Productivity breakthrough",supply:-1.2,demand:0.6,desc:"Positive supply shock: higher growth, lower inflation."},
+  banking:{name:"Banking stress",demand:-1.8,fin:1.2,desc:"Credit crunch tightens financial conditions sharply."},
+};
+
+/* ============================================================================
+   5.  RENDERING
+   ==========================================================================*/
+const NAV=[
+  ["overview","1","Live overview"],["now","2","Australia now"],["levers","3","Policy levers"],
+  ["model","4","Macro model"],["scenarios","5","Scenarios"],["shocks","6","Shock tests"],
+  ["global","7","Global comparison"],["explain","8","Explain model"],["sources","9","Data sources"],
+];
+let CURRENT="overview";
+function buildNav(){
+  const nav=$("#nav");nav.innerHTML="";
+  NAV.forEach(([id,ix,label])=>{
+    nav.append(el("button",{class:id===CURRENT?"on":"",onclick:()=>go(id)},el("span",{class:"ix"},ix),label));
+  });
+}
+function go(id){
+  CURRENT=id;$("#secTitle").textContent=NAV.find(n=>n[0]===id)[2];
+  document.querySelectorAll(".sec").forEach(s=>s.classList.remove("on"));
+  $("#s-"+id).classList.add("on");
+  buildNav();renderSection(id);window.scrollTo(0,0);
+}
+function badgeFor(id){
+  const s=STATUS[id]; if(!s)return el("span",{class:"badge model"},"model");
+  return el("span",{class:"badge "+(s.isLive?"live":"fallback")},s.isLive?"live":"fallback");
+}
+
+function renderSection(id){
+  const map={overview:renderOverview,now:renderNow,levers:renderLevers,model:renderModel,
+    scenarios:renderScenarios,shocks:renderShocks,global:renderGlobal,explain:renderExplain,sources:renderSources};
+  if(DB.__loading){ $("#s-"+id).innerHTML=""; $("#s-"+id).append(loadingBlock()); return; }
+  map[id]();
+}
+function loadingBlock(){
+  const g=el("div",{class:"grid g4"});for(let i=0;i<8;i++)g.append(el("div",{class:"card"},el("div",{class:"skel",style:"height:56px"})));
+  return el("div",{},el("p",{class:"note"},"Contacting data sources…"),g);
+}
+function secHead(t,p){return el("div",{class:"sec-head"},el("h2",{},t),el("p",{},p));}
+
+/* ---- 1. Overview ---------------------------------------------------------*/
+function kpiCard(lbl,id,unit,invert=false,pctpt=true){
+  const v=lastV(id),pv=prevV(id);const s=DB[id];
+  const chg=v!=null&&pv!=null?v-pv:null;
+  const good=chg==null?"fl":((invert?chg<0:chg>0)?"up":(chg===0?"fl":"dn"));
+  const card=el("div",{class:"card kpi"},
+    el("div",{class:"lbl"},lbl,badgeFor(id)),
+    el("div",{class:"val tnum"},v==null?"–":fmt(v,Math.abs(v)>50?0:1),el("span",{class:"u"},unit)),
+    el("div",{class:"meta"},
+      el("span",{class:"chg "+(good==="up"?"up":good==="dn"?"dn":"fl")}, chg==null?"—":sign(chg,1)+(pctpt?" pp":"")+" y/y"),
+      el("span",{},s?s.observations[s.observations.length-1][0]:"")),
+  );
+  if(s&&s.observations.length>2)card.append(el("div",{class:"spark"},sparkline(s.observations.slice(-12),{color:CW().getPropertyValue("--accent").trim()})));
+  return card;
+}
+function stressIndex(){
+  const infl=lastV("au_cpi_wb")??2.9, unemp=lastV("au_unemp_wb")??4.3, cash=lastV("au_cash")??3.85,
+    debt=lastV("au_debt_wb")??43, energy=lastV("au_energy")??4, dwelling=lastV("au_dwelling")??4, rents=lastV("au_rents")??5;
+  // component stresses 0..1
+  const c={
+    "Inflation":clamp(Math.abs(infl-2.5)/4,0,1),
+    "Labour":clamp((unemp-4.25)/3.5>0?(unemp-4.25)/3.5:(4.25-unemp)/2,0,1),
+    "Cost of living":clamp((energy/12+rents/9)/2,0,1),
+    "Housing":clamp((dwelling+rents)/22,0,1),
+    "Fiscal":clamp(debt/120,0,1),
+    "Financial":clamp((cash-2.5)/4,0,1),
+  };
+  const overall=Object.values(c).reduce((a,b)=>a+b,0)/Object.keys(c).length;
+  return {c,overall};
+}
+function stressColor(v){return v<0.34?"var(--pos)":v<0.6?"var(--warn)":"var(--neg)";}
+function renderOverview(){
+  const S=$("#s-overview");S.innerHTML="";
+  S.append(secHead("Live overview","Mission-control snapshot of Australia's macro-policy balance. KPI cards read the latest observation from each source; badges show whether the value is live or a labeled fallback."));
+  const st=stressIndex();
+  const infl=lastV("au_cpi_wb"),unemp=lastV("au_unemp_wb"),cash=lastV("au_cash");
+  const overheated=[], weak=[];
+  if(infl>3)overheated.push("inflation above the 2–3% band"); else if(infl<2)weak.push("inflation below target");
+  if(unemp<4)overheated.push("a tight labour market"); else if(unemp>4.8)weak.push("labour-market slack");
+  if((lastV("au_rents")??0)>6)overheated.push("rent growth");
+  if((lastV("au_gdp_wb")??2)<1.5)weak.push("sub-trend GDP growth");
+  const summary=el("div",{class:"summary","html":
+    `<strong>Macro read:</strong> the composite stress meter sits at <strong>${(st.overall*100).toFixed(0)}/100</strong>. `+
+    (overheated.length?`Signs of pressure: <strong>${overheated.join(", ")}</strong>. `:"")+
+    (weak.length?`Areas of weakness: <strong>${weak.join(", ")}</strong>. `:"")+
+    `Policy rate at <strong>${fmt(cash,2)}%</strong> against ${fmt(infl,1)}% inflation implies a real policy rate of ~${fmt(cash-(lastV("au_inflexp")??3.4),1)}%.`});
+  S.append(summary);
+
+  const g=el("div",{class:"grid g4"});
+  g.append(
+    kpiCard("CPI inflation","au_cpi_wb","%",false),
+    kpiCard("Unemployment","au_unemp_wb","%",true),
+    kpiCard("Cash rate","au_cash","%",false),
+    kpiCard("Wage growth (WPI)","au_wpi","%",false),
+    kpiCard("GDP growth","au_gdp_wb","%",false),
+    kpiCard("Govt debt","au_debt_wb","% GDP",true),
+    kpiCard("Energy price Δ","au_energy","%",true),
+    kpiCard("Rent growth","au_rents","%",true),
+  );
+  S.append(g);
+
+  // stress meter card
+  const meterCard=el("div",{class:"card"},el("h3",{},"Macro balance / stress meter"));
+  const gw=el("div",{class:"gaugewrap"},
+    el("div",{style:"font-size:30px;font-weight:700;min-width:70px",class:"tnum"},(st.overall*100).toFixed(0),el("span",{style:"font-size:13px;color:var(--ink-3)"},"/100")));
+  const bars=el("div",{style:"flex:1"});
+  Object.entries(st.c).forEach(([k,v])=>{
+    bars.append(el("div",{style:"display:flex;align-items:center;gap:9px;margin:3px 0"},
+      el("span",{style:"width:96px;font-size:11px;color:var(--ink-3)"},k),
+      el("div",{class:"meter",style:"flex:1;margin:0"},el("i",{style:`width:${(v*100).toFixed(0)}%;background:${stressColor(v)}`})),
+      el("span",{class:"tnum",style:"width:34px;font-size:11px;text-align:right"},(v*100).toFixed(0))));
+  });
+  gw.append(bars);meterCard.append(gw);
+  meterCard.append(el("div",{class:"note"},"Composite of inflation gap, labour tightness, cost-of-living, housing, fiscal and financial stress. Educational indicator, not an official index."));
+
+  const trendCard=el("div",{class:"card"},el("h3",{},"Inflation vs cash rate",badgeFor("au_cpi_wb")),
+    lineChart([
+      {label:"CPI inflation",color:"var(--c5)",obs:(DB.au_cpi_wb?.observations||[])},
+      {label:"Cash rate",color:"var(--c2)",obs:(DB.au_cash?.observations||[])},
+    ],{unit:"%",yzero:true}));
+  S.append(el("div",{class:"grid g2"},meterCard,trendCard));
+}
+
+/* ---- 2. Australia now ----------------------------------------------------*/
+function interpPanel(){
+  const infl=lastV("au_cpi_wb")??2.9,unemp=lastV("au_unemp_wb")??4.3,wpi=lastV("au_wpi")??3.4,
+    gdp=lastV("au_gdp_wb")??1.6,debt=lastV("au_debt_wb")??43,rents=lastV("au_rents")??5,prod=lastV("au_prod")??0.5,energy=lastV("au_energy")??4;
+  const items={
+    "Demand pressure":{v:clamp((gdp-1.5)/2+0.5,0,1),t:gdp>2.3?"Above trend":gdp>1.5?"Around trend":"Sub-trend"},
+    "Labour tightness":{v:clamp((4.6-unemp)/1.5,0,1),t:unemp<4?"Tight":unemp<4.6?"Firm":"Loosening"},
+    "Cost pressure":{v:clamp((infl-2+ (energy/12))/4,0,1),t:infl>3.2?"Elevated":infl>2.6?"Moderate":"Contained"},
+    "Financial fragility":{v:clamp((lastV("au_hhdebt")??182)/220+(lastV("au_cash")??3.85-2.5)/12,0,1),t:"High household leverage"},
+    "Structural bottlenecks":{v:clamp(0.7-prod/2+rents/20,0,1),t:prod<0.5?"Weak productivity":"Improving"},
+  };
+  const panel=el("div",{class:"card"},el("h3",{},"Interpretation"),el("div",{class:"interp"}));
+  const wrap=panel.querySelector(".interp");
+  Object.entries(items).forEach(([k,o])=>{
+    wrap.append(el("div",{class:"it"},el("div",{class:"k"},k),el("div",{class:"v"},o.t),
+      el("div",{class:"bar"},el("i",{style:`width:${(o.v*100).toFixed(0)}%;background:${stressColor(o.v)}`}))));
+  });
+  return panel;
+}
+function renderNow(){
+  const S=$("#s-now");S.innerHTML="";
+  S.append(secHead("Australia now","Deeper diagnostic across demand, labour, prices, financial conditions and structure — read from the latest live and reference series."));
+  S.append(interpPanel());
+  const cards=el("div",{class:"grid g2"});
+  cards.append(
+    el("div",{class:"card"},el("h3",{},"Labour market",badgeFor("au_unemp_wb")),
+      lineChart([{label:"Unemployment",color:"var(--c1)",obs:DB.au_unemp_wb?.observations||[]}],{unit:"%"})),
+    el("div",{class:"card"},el("h3",{},"Policy rate vs inflation",badgeFor("au_cpi_wb")),
+      lineChart([{label:"Cash rate",color:"var(--c2)",obs:DB.au_cash?.observations||[]},{label:"Inflation",color:"var(--c5)",obs:DB.au_cpi_wb?.observations||[]}],{unit:"%",yzero:true})),
+    el("div",{class:"card"},el("h3",{},"Wages vs inflation",badgeFor("au_wpi")),
+      lineChart([{label:"Wage growth",color:"var(--c1)",obs:DB.au_wpi?.observations||[]},{label:"Inflation",color:"var(--c5)",obs:DB.au_cpi_wb?.observations||[]}],{unit:"%"})),
+    el("div",{class:"card"},el("h3",{},"Retail / consumption demand",badgeFor("au_cons_wb")),
+      lineChart([{label:"Consumption growth",color:"var(--c3)",obs:DB.au_cons_wb?.observations||DB.abs_retail?.observations||[]}],{unit:"%",yzero:true})),
+    el("div",{class:"card"},el("h3",{},"Household leverage",badgeFor("rba_hhdebt")),
+      lineChart([{label:"Debt-to-income",color:"var(--c4)",obs:DB.rba_hhdebt?.observations||[]}],{unit:"",legend:false})),
+    el("div",{class:"card"},el("h3",{},"Housing pressure: prices & rents",badgeFor("au_dwelling")),
+      lineChart([{label:"Dwelling prices",color:"var(--c2)",obs:DB.au_dwelling?.observations||[]},{label:"Rents",color:"var(--c5)",obs:DB.au_rents?.observations||[]}],{unit:"%",yzero:true})),
+  );
+  S.append(cards);
+  S.append(el("div",{class:"card"},el("h3",{},"Population / migration & productivity"),
+    el("div",{class:"grid g2"},
+      lineChart([{label:"Population growth",color:"var(--c1)",obs:DB.au_pop_wb?.observations||[]}],{unit:"%",legend:false,w:400}),
+      lineChart([{label:"Labour productivity",color:"var(--c6)",obs:DB.au_prod?.observations||[]}],{unit:"%",legend:false,w:400,yzero:true}))));
+}
+
+/* ---- 3. Policy levers ----------------------------------------------------*/
+function renderLevers(){
+  const S=$("#s-levers");S.innerHTML="";
+  S.append(secHead("Policy levers","Set the policy stance across monetary, fiscal, structural, social and industrial dimensions. Levers feed the macro model — changes flow through to Macro model, Scenarios and Shock tests. Structural levers act with long lags and scale with institutional capacity."));
+  const bar=el("div",{class:"ctl"},
+    el("button",{class:"btn",onclick:()=>{LEVERS.forEach(l=>MODEL.levers[l.id]=l.def);renderLevers();}},"Reset to current Australia"),
+    el("span",{class:"note"},"Institutional-capacity multiplier: "+fmt(instCap(),2)+"×"));
+  S.append(bar);
+  const grid=el("div",{class:"grid g2"});
+  LEVERS.forEach(l=>{
+    const val=MODEL.levers[l.id];
+    const lev=el("div",{class:"lever"});
+    const now=el("span",{class:"now"},l.fmt(val));
+    lev.append(el("div",{class:"top"},el("span",{class:"name"},l.name),now));
+    const rng=el("input",{type:"range",min:l.min,max:l.max,value:val,step:1,
+      oninput:e=>{MODEL.levers[l.id]=+e.target.value;now.textContent=l.fmt(+e.target.value);}});
+    lev.append(rng);
+    lev.append(el("div",{class:"paths"},
+      el("div",{},el("span",{class:"k"},"Short term"),l.st),
+      el("div",{},el("span",{class:"k"},"Medium term"),l.md),
+      el("div",{},el("span",{class:"k"},"Main risk"),el("span",{class:"risk"},l.risk))));
+    lev.append(el("div",{class:"trans"},"↳ "+l.trans));
+    grid.append(lev);
+  });
+  S.append(grid);
+  S.append(el("div",{class:"card",style:"margin-top:12px"},el("h3",{},"Preview: 10-year outcome under current levers",el("span",{class:"badge model"},"model")),
+    modelSummaryTable(simulate(10))));
+}
+
+/* ---- 4. Macro model ------------------------------------------------------*/
+let MODEL_HORIZON=10;
+function modelSummaryTable(path){
+  const t=el("table");
+  t.append(el("thead",{},el("tr",{},...["Year","Unemp %","Inflation %","Cash rate %","Output gap","Debt %GDP","Prod idx","Resilience"].map(h=>el("th",{},h)))));
+  const tb=el("tbody");
+  const pick=path.filter((p,i)=>i===0||i===path.length-1||p.y%Math.max(1,Math.round(path.length/6))===0);
+  pick.forEach(p=>tb.append(el("tr",{},el("td",{},"Y"+p.y),
+    el("td",{class:"num"},fmt(p.unemp,1)),el("td",{class:"num"},fmt(p.infl,1)),el("td",{class:"num"},fmt(p.rate,2)),
+    el("td",{class:"num"},sign(p.ygap,1)),el("td",{class:"num"},fmt(p.debt,0)),el("td",{class:"num"},fmt(p.prod,0)),
+    el("td",{class:"num"},fmt(p.resil*100,0)))));
+  t.append(tb);return t;
+}
+function renderModel(){
+  const S=$("#s-model");S.innerHTML="";
+  S.append(secHead("Macro model","A simplified state-space macro model: IS/output-gap dynamics, Okun's law, an expectations-augmented Phillips curve, adaptive expectations, and a smoothed Taylor rule, coupled to slow structural states. Seeded from the latest observed data. Educational — not a forecast."));
+  const p=MODEL.params;
+  const ctl=el("div",{class:"ctl"});
+  ctl.append(el("span",{style:"font-weight:600"},"Horizon:"));
+  const seg=el("div",{class:"seg"});
+  [4,10,25].forEach(h=>seg.append(el("button",{class:h===MODEL_HORIZON?"on":"",onclick:()=>{MODEL_HORIZON=h;renderModel();}},h+"y")));
+  ctl.append(seg);
+  ctl.append(el("label",{style:"margin-left:12px"},"Mode:"));
+  const seg2=el("div",{class:"seg"});
+  seg2.append(el("button",{class:!p.advanced?"on":"",onclick:()=>{p.advanced=false;renderModel();}},"Simplified"),
+    el("button",{class:p.advanced?"on":"",onclick:()=>{p.advanced=true;renderModel();}},"Advanced"));
+  ctl.append(seg2);
+  ctl.append(el("button",{class:"btn",style:"margin-left:auto",onclick:()=>{seedState();renderModel();}},"↻ Reset to current Australia"));
+  S.append(ctl);
+
+  // parameter sliders
+  const params=[
+    ["phillips","Phillips slope κ",0,0.8,0.01],["okun","Okun coefficient",0.1,0.9,0.01],
+    ["taylorPi","Taylor φπ",0,1.2,0.01],["taylorY","Taylor φy",0,1,0.01],
+    ["smoothing","Rate smoothing θ",0,0.95,0.01],["expAdapt","Expectation inertia λ",0,0.95,0.01],
+  ];
+  const advParams=[["isRate","IS rate sensitivity β",0.05,0.7,0.01],["persistence","Output persistence ρ",0.3,0.95,0.01],
+    ["rStar","Neutral real rate r*",-0.5,3,0.1],["piTarget","Inflation target",1.5,3.5,0.1],["uStar","NAIRU u*",3,6,0.1]];
+  const pgrid=el("div",{class:"grid g3"});
+  const shown=p.advanced?params.concat(advParams):params;
+  shown.forEach(([k,label,mn,mx,step])=>{
+    const box=el("div",{class:"lever",style:"margin:0"});
+    const now=el("span",{class:"now"},fmt(p[k],2));
+    box.append(el("div",{class:"top"},el("span",{class:"name",style:"font-size:12px"},label),now));
+    box.append(el("input",{type:"range",min:mn,max:mx,step,value:p[k],oninput:e=>{p[k]=+e.target.value;now.textContent=fmt(+e.target.value,2);drawModel();}}));
+    pgrid.append(box);
+  });
+  S.append(el("div",{class:"card"},el("h3",{},"Model parameters"),pgrid));
+
+  const chartHost=el("div",{id:"modelCharts"});
+  S.append(chartHost);
+
+  // equations
+  const eq=el("details",{class:"eqcard"});
+  eq.append(el("summary",{},"Model equations"));
+  eq.append(el("div",{class:"body","html":`
+    <div class="eq"><b>IS / output gap:</b>  ỹₜ = ρ·ỹₜ₋₁ − β·(rₜ − r*) + fiscal + infra + industrial + migration + εᵈ</div>
+    <div class="eq"><b>Okun's law:</b>  (u − u*)ₜ = −okun·ỹₜ + financial-shock</div>
+    <div class="eq"><b>Phillips curve:</b>  πₜ = πᵉₜ + κ·(u* − u)ₜ + energyₜ·(1 − 0.6·transition) + housing + εˢ</div>
+    <div class="eq"><b>Adaptive expectations:</b>  πᵉₜ = λ·πᵉₜ₋₁ + (1−λ)·[(1−cred)·πₜ + cred·π*]</div>
+    <div class="eq"><b>Taylor rule (smoothed):</b>  i*ₜ = r* + πᵉ + φπ·(π − π*) + φy·ỹ + bias ; iₜ = θ·iₜ₋₁ + (1−θ)·i*ₜ</div>
+    <div class="eq"><b>Debt:</b>  bₜ = bₜ₋₁ − primaryBalance − growthEffect + (i−2)·b/100·0.3</div>
+    <div class="eq"><b>Structural (slow):</b>  prodₜ = prodₜ₋₁·(1+g),  g = f(education, industrial, trade)·instCap</div>
+    <div class="note">Real rate rₜ = iₜ − πᵉₜ. Credibility <i>cred</i> rises with a hawkish bias and institutional capacity, pulling expectations toward target π*.</div>`}));
+  S.append(eq);
+  drawModel();
+}
+function drawModel(){
+  const host=$("#modelCharts");if(!host)return;host.innerHTML="";
+  const path=simulate(MODEL_HORIZON);
+  const mk=k=>path.map(p=>[p.y,p[k]]);
+  host.append(el("div",{class:"grid g2"},
+    el("div",{class:"card"},el("h3",{},"Inflation & expectations",el("span",{class:"badge model"},"model")),
+      lineChart([{label:"Inflation",color:"var(--c5)",obs:mk("infl")},{label:"Expectations",color:"var(--c3)",obs:mk("exp"),dash:true},{label:"Target",color:"var(--c6)",obs:path.map(p=>[p.y,MODEL.params.piTarget]),dash:true}],{unit:"%",yzero:true,xlabel:"Years from now"})),
+    el("div",{class:"card"},el("h3",{},"Unemployment & output gap",el("span",{class:"badge model"},"model")),
+      lineChart([{label:"Unemployment",color:"var(--c1)",obs:mk("unemp")},{label:"Output gap",color:"var(--c2)",obs:mk("ygap")}],{unit:"%",yzero:true})),
+    el("div",{class:"card"},el("h3",{},"Policy rate path",el("span",{class:"badge model"},"model")),
+      lineChart([{label:"Cash rate",color:"var(--c2)",obs:mk("rate")}],{unit:"%",legend:false})),
+    el("div",{class:"card"},el("h3",{},"Debt & resilience",el("span",{class:"badge model"},"model")),
+      lineChart([{label:"Govt debt %GDP",color:"var(--c5)",obs:mk("debt")},{label:"Resilience ×100",color:"var(--c1)",obs:path.map(p=>[p.y,p.resil*100])}],{unit:""})),
+  ));
+  host.append(el("div",{class:"card"},el("h3",{},"Simulated trajectory (yearly)",el("span",{class:"badge model"},"model")),modelSummaryTable(path)));
+}
+
+/* ---- 5. Scenarios --------------------------------------------------------*/
+let SCEN_SELECTED=["baseline","stabilize","green"];
+function runScenario(key){
+  const saveL={...MODEL.levers},saveP={...MODEL.params};
+  applyScenario(key);seedState();
+  const path=simulate(25);
+  MODEL.levers=saveL;MODEL.params=saveP;
+  return path;
+}
+function renderScenarios(){
+  const S=$("#s-scenarios");S.innerHTML="";
+  S.append(secHead("Scenarios","Compare up to three policy programs over a 25-year horizon. Each scenario re-seeds from current data, applies its lever & parameter package, and runs the model. Clone a scenario into your live levers to keep tuning it."));
+  const chips=el("div",{class:"ctl"});
+  chips.append(el("span",{style:"font-weight:600"},"Compare:"));
+  Object.entries(SCENARIOS).forEach(([k,sc])=>{
+    chips.append(el("button",{class:"chip "+(SCEN_SELECTED.includes(k)?"on":""),onclick:()=>{
+      if(SCEN_SELECTED.includes(k))SCEN_SELECTED=SCEN_SELECTED.filter(x=>x!==k);
+      else{SCEN_SELECTED.push(k);if(SCEN_SELECTED.length>3)SCEN_SELECTED.shift();}
+      renderScenarios();
+    }},sc.name));
+  });
+  S.append(chips);
+  const colors=["var(--c1)","var(--c2)","var(--c3)"];
+  const runs=SCEN_SELECTED.map((k,i)=>({key:k,name:SCENARIOS[k].name,color:colors[i],path:runScenario(k)}));
+  if(!runs.length){S.append(el("div",{class:"empty"},"Select at least one scenario to compare."));return;}
+
+  // descriptions + clone
+  const desc=el("div",{class:"grid g3"});
+  runs.forEach(r=>desc.append(el("div",{class:"card"},el("h3",{},r.name,el("span",{style:`margin-left:auto;width:10px;height:10px;border-radius:50%;background:${r.color}`})),
+    el("div",{class:"note",style:"margin:0 0 8px"},SCENARIOS[r.key].desc),
+    el("button",{class:"btn",onclick:()=>{applyScenario(r.key);alert("Cloned '"+r.name+"' into your live Policy levers.");go("levers");}},"Clone to my levers"))));
+  S.append(desc);
+
+  const chart=(k,label,unit,yzero)=>el("div",{class:"card"},el("h3",{},label,el("span",{class:"badge model"},"model")),
+    lineChart(runs.map(r=>({label:r.name.split("(")[0].slice(0,20),color:r.color,obs:r.path.map(p=>[p.y,p[k]])})),{unit,yzero,xlabel:"Years"}));
+  S.append(el("div",{class:"grid g2"},
+    chart("infl","Inflation","%",true),chart("unemp","Unemployment","%",false),
+    chart("debt","Govt debt %GDP","",false),chart("prod","Productivity index","",false)));
+
+  // KPI diff table @ year 10
+  const t=el("table");
+  t.append(el("thead",{},el("tr",{},el("th",{},"Metric @ Y10"),...runs.map(r=>el("th",{},r.name.split("(")[0].slice(0,16))))));
+  const tb=el("tbody");
+  const at=(p,y)=>p.find(x=>x.y===y)||p[p.length-1];
+  [["Inflation %","infl",1],["Unemployment %","unemp",1],["Cash rate %","rate",2],["Output gap","ygap",1],["Debt %GDP","debt",0],["Resilience","resil",2]].forEach(([lab,k,d])=>{
+    tb.append(el("tr",{},el("td",{},lab),...runs.map(r=>el("td",{class:"num"},fmt(at(r.path,10)[k],d)))));
+  });
+  t.append(tb);
+  S.append(el("div",{class:"card"},el("h3",{},"KPI comparison at Year 10"),t));
+}
+
+/* ---- 6. Shock tests ------------------------------------------------------*/
+let SHOCK_SEL="recession";
+function renderShocks(){
+  const S=$("#s-shocks");S.innerHTML="";
+  S.append(secHead("Shock tests","Trigger an exogenous shock and read the impulse response under your current policy levers. The baseline (no shock) is shown for reference so the deviation is clear."));
+  const chips=el("div",{class:"ctl"});
+  chips.append(el("span",{style:"font-weight:600"},"Shock:"));
+  Object.entries(SHOCKS).forEach(([k,s])=>chips.append(el("button",{class:"chip "+(k===SHOCK_SEL?"on":""),onclick:()=>{SHOCK_SEL=k;renderShocks();}},s.name)));
+  S.append(chips);
+  const sh=SHOCKS[SHOCK_SEL];
+  S.append(el("div",{class:"summary","html":`<strong>${sh.name}.</strong> ${sh.desc}`}));
+
+  seedState();
+  MODEL.shock=null;const base=simulate(10);
+  MODEL.shock={start:2,len:4,demand:sh.demand||0,supply:sh.supply||0,cost:sh.cost||0,fin:sh.fin||0};
+  const shocked=simulate(10);
+  MODEL.shock=null;
+
+  const irf=(k,label,unit,yzero)=>el("div",{class:"card"},el("h3",{},label,el("span",{class:"badge model"},"model")),
+    lineChart([
+      {label:"Baseline",color:"var(--c6)",obs:base.map(p=>[p.y,p[k]]),dash:true},
+      {label:sh.name,color:"var(--c5)",obs:shocked.map(p=>[p.y,p[k]])},
+    ],{unit,yzero,xlabel:"Shock hits at Y0.5; responses shown to Y10"}));
+  S.append(el("div",{class:"grid g2"},
+    irf("infl","Inflation response","%",true),
+    irf("unemp","Unemployment response","%",false),
+    irf("ygap","Output gap response","%",true),
+    irf("rate","Policy-rate response","%",false)));
+
+  // peak deviation narrative
+  const dev=k=>{let mx=0,at=0;shocked.forEach((p,i)=>{const d=p[k]-base[i][k];if(Math.abs(d)>Math.abs(mx)){mx=d;at=p.y;}});return{mx,at};};
+  const di=dev("infl"),du=dev("unemp"),dy=dev("ygap");
+  S.append(el("div",{class:"card"},el("h3",{},"Interpretation"),
+    el("p",{class:"note",style:"font-size:12px","html":
+      `Relative to baseline, the shock moves the output gap by up to <b>${sign(dy.mx,1)} pp</b> (year ${dy.at}), `+
+      `unemployment by <b>${sign(du.mx,1)} pp</b> (year ${du.at}), and inflation by <b>${sign(di.mx,1)} pp</b> (year ${di.at}). `+
+      `The smoothed Taylor rule then leans against the deviation, and structural buffers (energy-transition maturity, institutional capacity, welfare stabilisers set in Policy levers) shape how quickly the economy reconverges.`})));
+}
+
+/* ---- 7. Global comparison ------------------------------------------------*/
+let PEER_METRIC="cpi";
+function renderGlobal(){
+  const S=$("#s-global");S.innerHTML="";
+  S.append(secHead("Global comparison","Australia against a peer set using World Bank indicators (latest available year). Definitions differ across countries — treat as broad positioning, not exact like-for-like."));
+  const peers=DB.__peers||{};
+  const metrics=[["cpi","Inflation %"],["unemp","Unemployment %"],["gdp","GDP growth %"],["debt","Govt debt %GDP"]];
+  const bar=el("div",{class:"ctl"});bar.append(el("span",{style:"font-weight:600"},"Metric:"));
+  const seg=el("div",{class:"seg"});metrics.forEach(([k,l])=>seg.append(el("button",{class:k===PEER_METRIC?"on":"",onclick:()=>{PEER_METRIC=k;renderGlobal();}},l)));
+  bar.append(seg);bar.append(badgeFor("peers"));
+  S.append(bar);
+  const order=["AUS","USA","CAN","GBR","NZL","DEU"];
+  const data=order.filter(i=>peers[i]).map(i=>({label:peers[i].name.replace("United ","").replace(" ",""),
+    value:peers[i].live[PEER_METRIC]??FB.peers[i][PEER_METRIC],color:i==="AUS"?"var(--accent)":"var(--c6)"}));
+  S.append(el("div",{class:"card"},el("h3",{},metrics.find(m=>m[0]===PEER_METRIC)[1]+" — Australia vs peers"),barChart(data,{unit:"%"})));
+
+  // full table
+  const t=el("table");
+  t.append(el("thead",{},el("tr",{},...["Country","Inflation %","Unemp %","GDP growth %","Debt %GDP"].map(h=>el("th",{},h)))));
+  const tb=el("tbody");
+  order.filter(i=>peers[i]).forEach(i=>{const d=peers[i].live;
+    tb.append(el("tr",{style:i==="AUS"?"font-weight:600":"",},el("td",{},peers[i].name),
+      el("td",{class:"num"},fmt(d.cpi??FB.peers[i].cpi,1)),el("td",{class:"num"},fmt(d.unemp??FB.peers[i].unemp,1)),
+      el("td",{class:"num"},fmt(d.gdp??FB.peers[i].gdp,1)),el("td",{class:"num"},fmt(d.debt??FB.peers[i].debt,0))));
+  });
+  t.append(tb);
+  S.append(el("div",{class:"card"},el("h3",{},"Peer comparison table",badgeFor("peers")),t,
+    el("div",{class:"note"},"Source: World Bank WDI (live where reachable, else labeled reference values). Debt = central government debt, % of GDP.")));
+
+  // radar of Australia positioning (normalized, lower=better for infl/unemp/debt)
+  const norm=(v,mx,inv)=>clamp(inv?1-v/mx:v/mx,0,1);
+  const aus=peers.AUS?.live||FB.peers.AUS;
+  S.append(el("div",{class:"card"},el("h3",{},"Australia macro positioning (normalised)"),
+    radarChart(["Price stability","Low unemployment","Growth","Fiscal space"],
+      [{label:"Australia",color:"var(--accent)",values:[
+        norm(Math.abs((aus.cpi??2.9)-2.5),4,true),norm(aus.unemp??4.3,8,true),norm(Math.max(0,aus.gdp??1.6),4,false),norm(aus.debt??43,120,true)]}],{size:300}),
+    el("div",{class:"note"},"Outer = stronger. Price stability = closeness to a 2.5% inflation midpoint; fiscal space = lower debt.")));
+}
+
+/* ---- 8. Explain model ----------------------------------------------------*/
+function renderExplain(){
+  const S=$("#s-explain");S.innerHTML="";
+  S.append(secHead("Explain model","What is measured, what is modeled, and why this is a learning tool rather than a forecasting system."));
+  S.append(el("div",{class:"summary","html":"<strong>This dashboard is educational.</strong> Live data describes where Australia is <em>today</em>; the model then explores how policy <em>might</em> move the system. It is a transparent, low-dimensional caricature of the macroeconomy — useful for intuition and trade-offs, not for point forecasts."}));
+
+  const varDefs=[
+    ["Output gap ỹ","Deviation of output from potential. Positive = overheating.","modeled (seeded from GDP growth)"],
+    ["Unemployment gap","u − u* (NAIRU). Linked to the output gap by Okun's law.","modeled (seeded from live unemployment)"],
+    ["Inflation π","Consumer price inflation.","live (ABS/WB) then modeled forward"],
+    ["Expectations πᵉ","Adaptive inflation expectations, partly anchored to target.","modeled (seeded from RBA measure)"],
+    ["Policy rate i","Cash rate set by a smoothed Taylor rule.","live (RBA) then modeled forward"],
+    ["Debt b","Government debt as % of GDP.","live (WB) then accumulated"],
+    ["Productivity","Slow-moving capability index driving potential output.","modeled structural state"],
+    ["Institutional capacity","Multiplier on the effectiveness of structural policy.","modeled structural state"],
+    ["Energy transition maturity","Reduces inflation's exposure to energy shocks.","modeled structural state"],
+    ["Social pressure","Accumulated strain from inflation, unemployment, housing.","modeled structural state"],
+  ];
+  const t=el("table");t.append(el("thead",{},el("tr",{},...["Variable","Meaning","Live vs modeled"].map(h=>el("th",{},h)))));
+  const tb=el("tbody");varDefs.forEach(([a,b,c])=>tb.append(el("tr",{},el("td",{},a),el("td",{style:"text-align:left"},b),el("td",{style:"text-align:left"},c))));
+  t.append(tb);
+  S.append(el("div",{class:"card"},el("h3",{},"Variables"),t));
+
+  const cards=[
+    ["Okun's law","Links the output gap to unemployment: when output runs above potential, unemployment falls below the NAIRU. The Okun coefficient sets how strongly growth translates into jobs."],
+    ["Phillips curve","An expectations-augmented Phillips curve: inflation equals expected inflation plus a term in labour-market slack, plus supply/cost-push (energy, housing). A tighter labour market (u below u*) pushes inflation up."],
+    ["Adaptive expectations","Expectations are a weighted average of their own lag and a blend of realised inflation and the target. The blend's tilt toward target rises with policy credibility — so a credible hawkish stance anchors expectations faster."],
+    ["Taylor rule & smoothing","The rate responds to the inflation gap and output gap around a neutral rate. Smoothing θ makes the central bank move gradually — higher θ means more persistence and gentler, more drawn-out rate cycles."],
+    ["State-dependent structure","Structural policy (infrastructure, industrial, energy, education) works better when institutional capacity is high; fiscal expansion is riskier when debt is already elevated; energy shocks hurt less as transition maturity rises."],
+    ["Why not a forecast","The model omits the exchange rate feedback loop, banking detail, expectations heterogeneity, and countless real-world frictions. Coefficients are illustrative. Use it to reason about direction and trade-offs, not magnitudes."],
+  ];
+  const grid=el("div",{});cards.forEach(([h,b])=>{const d=el("details",{class:"eqcard"});d.append(el("summary",{},h));d.append(el("div",{class:"body"},el("p",{class:"note",style:"font-size:12px;margin:0"},b)));grid.append(d);});
+  S.append(grid);
+}
+
+/* ---- 9. Data sources -----------------------------------------------------*/
+function renderSources(){
+  const S=$("#s-sources");S.innerHTML="";
+  S.append(secHead("Data sources","Every series with its agency, endpoint, retrieval time and live/fallback status. When a browser CORS policy blocks a source, the app says so and uses documented reference values instead — never silently faked."));
+  const live=Object.values(STATUS).filter(s=>s.isLive).length,tot=Object.keys(STATUS).length;
+  S.append(el("div",{class:"summary","html":`<strong>${live} of ${tot}</strong> tracked series loaded from a live endpoint this session. Others fell back to labeled reference values (typically ABS/RBA endpoints that don't send CORS headers to browsers). Data loaded at <b>${DB.__loadedAt||"—"}</b>.`}));
+
+  // agency cards
+  const ag=el("div",{class:"grid g2"});
+  Object.entries(SOURCES).forEach(([k,s])=>ag.append(el("div",{class:"card"},
+    el("h3",{},s.agency),
+    el("div",{class:"note",style:"font-size:11.5px"},s.dataset),
+    el("div",{style:"margin:6px 0"},el("a",{href:s.url,target:"_blank",rel:"noopener"},s.url)),
+    el("div",{class:"note"},"License: "+s.license),
+    el("div",{class:"note"},s.note))));
+  S.append(ag);
+
+  // per-series registry
+  const t=el("table");
+  t.append(el("thead",{},el("tr",{},...["Series","Source","Unit","Freq","Last obs","Status","Retrieved"].map(h=>el("th",{},h)))));
+  const tb=el("tbody");
+  Object.values(DB).filter(s=>s&&s.id).sort((a,b)=>a.source.localeCompare(b.source)).forEach(s=>{
+    const st=STATUS[s.id];const lo=s.observations.length?s.observations[s.observations.length-1][0]:"—";
+    tb.append(el("tr",{},
+      el("td",{title:s.sourceUrl},s.label),
+      el("td",{},SOURCES[s.source]?.agency||s.source),
+      el("td",{class:"num"},s.unit||"—"),el("td",{},s.frequency),el("td",{class:"num"},lo),
+      el("td",{},el("span",{class:"badge "+(s.isLive?"live":"fallback")},s.isLive?"live":(st?.err?"fallback":"fallback"))),
+      el("td",{class:"note",style:"font-size:10px"},s.retrievedAt)));
+  });
+  t.append(tb);
+  S.append(el("div",{class:"card"},el("h3",{},"Series registry"),el("div",{style:"overflow-x:auto"},t)));
+  // peers
+  const pst=STATUS.peers;
+  S.append(el("div",{class:"card"},el("h3",{},"Global comparison feed",badgeFor("peers")),
+    el("div",{class:"note"},`World Bank WDI peer pull — ${pst?.isLive?"live":"fallback"}. ${pst?.err?("Note: "+pst.err):""} Endpoint: ${SOURCES.worldbank.url}`)));
+}
+
+/* ============================================================================
+   6.  BOOT
+   ==========================================================================*/
+function setStatus(){
+  const dot=$("#statusDot"),txt=$("#statusTxt");
+  if(DB.__loading){dot.className="dot";txt.textContent="Loading data…";return;}
+  const live=Object.values(STATUS).filter(s=>s.isLive).length,tot=Object.keys(STATUS).length;
+  const anyLive=live>0;
+  dot.className="dot "+(anyLive?"live":"fallback");
+  txt.textContent=`${live}/${tot} series live`;
+}
+function applyTheme(t){document.documentElement.setAttribute("data-theme",t);$("#theme").textContent=t==="dark"?"☀":"◐";}
+let THEME=(matchMedia&&matchMedia("(prefers-color-scheme: dark)").matches)?"dark":"light";
+$("#theme").addEventListener("click",()=>{THEME=THEME==="dark"?"light":"dark";applyTheme(THEME);renderSection(CURRENT);});
+$("#reinit").addEventListener("click",async()=>{
+  $("#reinit").disabled=true;$("#reinit").textContent="↻ Reinitializing…";
+  DB.__loading=true;setStatus();renderSection(CURRENT);
+  await loadAll();seedState();setStatus();renderSection(CURRENT);
+  $("#reinit").disabled=false;$("#reinit").textContent="↻ Reinitialize from latest data";
+});
+
+async function boot(){
+  applyTheme(THEME);buildNav();go("overview");
+  DB.__loading=true;setStatus();renderSection("overview");
+  try{await loadAll();}catch(e){console.error(e);}
+  seedState();setStatus();renderSection(CURRENT);
+}
+boot();
+</script>
